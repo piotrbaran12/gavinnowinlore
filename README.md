@@ -1,40 +1,30 @@
-# Mapa Wasali – Nowa Interaktywna Mapa Polityczna
+# Mapa Królestw
 
-**Całkowicie nowa mapa** stworzona od zera.
-
-## Co jest na mapie
-
-- **Nowy teren**: równiny, lasy, rzeki, wzgórza
-- **Nowe domy / siedziby** narysowane specjalnie
-- **Granice i nazwy** zachowane według Twojej oryginalnej mapy
-- Czyste białe tło (styl Google + HOI4)
-- Profesjonalne etykiety
-
-## Funkcje strony
-
-- Powiększanie / pomniejszanie (jak Google Maps)
-- Przesuwanie
-- Lista terytoriów + wyszukiwarka
-- Klikalne siedziby z opisami
-- Responsywna
+Interaktywna makieta polityczna. Granice, kształty i oryginalne napisy pochodzą ze zrzutu i są wtopione w teksturę terenu (nie zostały przerysowane). Etykiety nad mapą powtarzają nazwę i status **wasal**.
 
 ## Uruchomienie
 
+Tekstury są lokalne, więc otwórz przez serwer statyczny, nie przez `file://`:
+
 ```bash
-python -m http.server 8000
+python3 -m http.server 8080
 ```
 
-Albo po prostu otwórz `index.html`.
+Potem wejdź na `http://localhost:8080`.
+
+## Sterowanie
+
+- Lewy przycisk — przesuwanie
+- Kółko — zoom
+- Prawy przycisk + przeciągnięcie — pochylenie; po puszczeniu kamera wraca do widoku z góry
+- Lista z wyszukiwarką — klik dolatuje kamerą
+- Przełączniki: domy, lasy, chmury
+- Na telefonie: przycisk trybu pochylenia (jeden palec wtedy pochyla zamiast przesuwać), szczypanie przybliża
 
 ## Pliki
 
-- `mapa_new.png` – nowa mapa (główna)
-- `index.html`, `style.css`, `app.js`
-- `mapa.png` / `mapa_clean.png` – oryginały (backup)
-
-## GitHub Pages
-
-Settings → Pages → Deploy from `main` / root.
-
----
-Stworzone dla społeczności wasali 🏰
+- `index.html` — scena (Three.js z CDN)
+- `assets/terrain-color.png` — teren + dokładne granice i napisy ze zrzutu
+- `assets/terrain-height.png` — wypukłość makiety
+- `assets/terrain-normal.png` — oświetlenie zboczy
+- `assets/oryginal.png` — nietknięty zrzut

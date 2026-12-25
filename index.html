@@ -1,0 +1,484 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
+  <title>Mapa Królestw</title>
+  <style>
+    @import url("https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700&family=Source+Serif+4:opsz,wght@8..60,500;8..60,650&display=swap");
+    :root {
+      --paper: #f3e6cf;
+      --paper-2: #e7d3b0;
+      --ink: #24160f;
+      --muted: #6a4e38;
+      --brass: #a9782a;
+      --line: #7a5a32;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body { height: 100%; overflow: hidden; background: #efe4d0; color: var(--ink); font-family: "Source Serif 4", serif; }
+    #view { position: fixed; inset: 0; }
+    #view canvas { display: block; width: 100%; height: 100%; }
+    #labels { position: fixed; inset: 0; pointer-events: none; overflow: hidden; }
+    .tag {
+      position: absolute; transform: translate(-50%, -50%);
+      background: rgba(255, 250, 240, 0.94);
+      border: 1px solid #8a6840;
+      border-radius: 3px;
+      padding: 1px 6px 2px;
+      font-family: Cinzel, serif;
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.01em;
+      color: #1c120c;
+      white-space: nowrap;
+      box-shadow: 0 1px 4px rgba(40, 20, 0, 0.28);
+      text-shadow: 0 1px 0 #fff;
+    }
+    .tag small { font-family: "Source Serif 4", serif; font-weight: 650; font-size: 9px; color: #6d5034; margin-left: 4px; }
+    .tag.on { outline: 2px solid var(--brass); background: #fff6df; z-index: 3; }
+    #panel {
+      position: fixed; z-index: 5; top: 12px; left: 12px; width: min(340px, calc(100vw - 24px));
+      max-height: calc(100vh - 24px);
+      display: flex; flex-direction: column;
+      background: linear-gradient(180deg, #f8efdf, #ead9b8);
+      border: 2px solid var(--line);
+      box-shadow: 0 10px 28px rgba(40, 22, 8, 0.28), inset 0 1px 0 #fff8ea;
+    }
+    header { padding: 12px 14px 8px; border-bottom: 2px solid var(--line); display: flex; gap: 8px; align-items: flex-start; }
+    header h1 { font-family: Cinzel, serif; font-size: 1.15rem; line-height: 1.15; }
+    header p { color: var(--muted); font-size: 0.78rem; margin-top: 2px; }
+    #fold {
+      margin-left: auto; width: 32px; height: 32px; border: 2px solid var(--line); background: var(--brass); color: #fff;
+      font-size: 16px; cursor: pointer;
+    }
+    #q { margin: 10px 12px 6px; padding: 8px 10px; width: calc(100% - 24px); border: 2px solid var(--line); background: #fffdf8; font: inherit; color: var(--ink); }
+    .row { display: flex; gap: 8px; padding: 0 12px 8px; }
+    .row button, #tilt {
+      flex: 1; border: 2px solid var(--line); background: #fffdf8; font: inherit; padding: 6px 8px; cursor: pointer; color: var(--ink);
+    }
+    .row button.on, #tilt.on { background: var(--brass); color: #fff; }
+    #list { overflow: auto; border-top: 1px solid var(--line); }
+    #list button {
+      width: 100%; text-align: left; background: transparent; border: 0; border-left: 3px solid transparent;
+      padding: 7px 12px; font: inherit; cursor: pointer; display: flex; justify-content: space-between; color: var(--ink);
+    }
+    #list button:hover { background: rgba(169, 120, 42, 0.12); border-left-color: var(--brass); }
+    #list em { font-style: normal; color: var(--muted); font-size: 0.78rem; }
+    #hint {
+      position: fixed; right: 12px; bottom: 12px; z-index: 5; max-width: 230px;
+      background: rgba(248, 239, 223, 0.94); border: 2px solid var(--line); padding: 8px 10px;
+      font-size: 0.75rem; color: var(--muted); line-height: 1.45;
+    }
+    kbd { border: 1px solid var(--line); background: #fff; padding: 0 4px; font-family: inherit; }
+    #load {
+      position: fixed; inset: 0; z-index: 9; background: #1c140e; color: var(--paper);
+      display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px;
+      font-family: Cinzel, serif; transition: opacity .5s;
+    }
+    #load.off { opacity: 0; pointer-events: none; }
+    #load i { width: 42px; height: 42px; border: 3px solid var(--brass); border-top-color: transparent; border-radius: 50%; animation: s .8s linear infinite; }
+    @keyframes s { to { transform: rotate(360deg); } }
+    #panel.shut { transform: translateX(calc(-100% - 20px)); }
+    #panel { transition: transform .3s ease; }
+    @media (max-width: 640px) {
+      .tag { font-size: 9px; }
+      #hint { display: none; }
+    }
+  </style>
+</head>
+<body>
+  <div id="load"><i></i><div>Rysowanie makiety…</div></div>
+  <div id="view"></div>
+  <div id="labels"></div>
+  <aside id="panel">
+    <header>
+      <div>
+        <h1>Mapa Królestw</h1>
+        <p>Granice ze zrzutu · wasale oznaczeni</p>
+      </div>
+      <button id="fold" type="button" aria-label="Zwiń">«</button>
+    </header>
+    <input id="q" placeholder="Szukaj terytorium…" autocomplete="off" />
+    <div class="row">
+      <button id="bH" class="on" type="button">Domy</button>
+      <button id="bF" class="on" type="button">Lasy</button>
+      <button id="bC" class="on" type="button">Chmury</button>
+    </div>
+    <div class="row"><button id="tilt" type="button">Tryb pochylenia (telefon)</button></div>
+    <div id="list"></div>
+  </aside>
+  <div id="hint">
+    <div><kbd>LPM</kbd> przesuwanie</div>
+    <div><kbd>Kółko</kbd> zoom</div>
+    <div><kbd>PPM</kbd> przeciągnij — pochylenie, puszczenie wraca do góry</div>
+    <div>Klik nazwy — dolot kamery</div>
+  </div>
+  <script type="importmap">
+  { "imports": {
+    "three": "https://unpkg.com/three@0.170.0/build/three.module.js",
+    "three/addons/": "https://unpkg.com/three@0.170.0/examples/jsm/"
+  } }
+  </script>
+  <script type="module">
+    import * as THREE from "three";
+    import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+
+    const MAP_W = 86;
+    const MAP_H = 86 * (2554 / 3200);
+
+    const territories = [
+      ["Ustasz", 1, 0.18, 0.12], ["Eliasz", 1, 0.32, 0.18], ["Mama karolasa", 1, 0.48, 0.08],
+      ["Deresz", 1, 0.52, 0.13], ["Ash", 1, 0.58, 0.115], ["Wiocetr", 1, 0.63, 0.115],
+      ["Alphazetus", 1, 0.55, 0.17], ["Sylwester", 1, 0.585, 0.20], ["Ratajczak", 1, 0.62, 0.20],
+      ["Wolincz", 1, 0.66, 0.22], ["Mentzen", 1, 0.64, 0.27], ["Hakerzy", 1, 0.60, 0.28],
+      ["Larysz", 1, 0.08, 0.25], ["Preusso", 1, 0.18, 0.28], ["Kikut", 1, 0.07, 0.34],
+      ["Puli", 1, 0.13, 0.35], ["Karolas", 1, 0.30, 0.32], ["RusPrince", 0, 0.48, 0.30],
+      ["Meromayo", 0, 0.78, 0.22], ["Moggis", 1, 0.88, 0.15], ["Tymek", 1, 0.90, 0.28],
+      ["Duez", 1, 0.92, 0.35], ["Ela Gavin", 1, 0.82, 0.42], ["Julunik", 0, 0.10, 0.52],
+      ["Klisza", 1, 0.22, 0.48], ["Lenusia", 1, 0.22, 0.53], ["Zjarany", 1, 0.22, 0.57],
+      ["Piotrek", 0, 0.32, 0.52], ["Mizo", 1, 0.48, 0.45], ["Ariru", 1, 0.45, 0.55],
+      ["Kreo", 1, 0.50, 0.55], ["Bulgaria", 1, 0.45, 0.62], ["Velesyn", 1, 0.52, 0.60],
+      ["Vadim", 1, 0.68, 0.55], ["Weeda", 0, 0.72, 0.68], ["Franckowlak", 1, 0.78, 0.82],
+      ["Hodziak", 1, 0.28, 0.68], ["Gavin Nowin", 0, 0.32, 0.75], ["Czopriko", 1, 0.48, 0.70],
+      ["Tośta", 1, 0.48, 0.76], ["Stara tośta", 1, 0.48, 0.82], ["Nahida", 1, 0.32, 0.85],
+      ["Babcia nahidy", 1, 0.42, 0.88], ["Cumell", 1, 0.15, 0.88], ["Wiktor", 1, 0.20, 0.92],
+      ["Adi", 1, 0.10, 0.95], ["Makondo", 1, 0.18, 0.97], ["Czun", 1, 0.25, 0.97],
+      ["Deginuek", 1, 0.32, 0.97], ["Niko", 1, 0.42, 0.97]
+    ].map(([name, vassal, x, y]) => ({ name, vassal: !!vassal, x, y }));
+
+    const world = (t) => new THREE.Vector3((t.x - 0.5) * MAP_W, 0, (t.y - 0.5) * MAP_H);
+
+    const view = document.getElementById("view");
+    const renderer = new THREE.WebGLRenderer({ antialias: true });
+    renderer.setPixelRatio(Math.min(devicePixelRatio, 1.75));
+    renderer.setSize(innerWidth, innerHeight);
+    renderer.shadowMap.enabled = true;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.05;
+    view.appendChild(renderer.domElement);
+
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0xf4ead8);
+    scene.fog = new THREE.Fog(0xf4ead8, 70, 160);
+    const camera = new THREE.PerspectiveCamera(42, innerWidth / innerHeight, 0.1, 400);
+    camera.position.set(0, 62, 0.4);
+
+    scene.add(new THREE.AmbientLight(0xfff3e0, 0.55));
+    const sun = new THREE.DirectionalLight(0xfff1d6, 1.25);
+    sun.position.set(28, 70, 18);
+    sun.castShadow = true;
+    sun.shadow.mapSize.set(2048, 2048);
+    const sc = sun.shadow.camera;
+    Object.assign(sc, { left: -55, right: 55, top: 50, bottom: -50, near: 10, far: 160 });
+    scene.add(sun);
+    scene.add(new THREE.DirectionalLight(0xc5d4ee, 0.28).translateX(-30).translateY(20).translateZ(-20));
+
+    const loader = new THREE.TextureLoader();
+    const colorMap = loader.load("assets/terrain-color.png");
+    const heightMap = loader.load("assets/terrain-height.png");
+    const normalMap = loader.load("assets/terrain-normal.png");
+    for (const t of [colorMap, heightMap, normalMap]) {
+      t.colorSpace = t === colorMap ? THREE.SRGBColorSpace : THREE.LinearSRGBColorSpace;
+      t.anisotropy = 8;
+      t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping;
+    }
+    normalMap.colorSpace = THREE.LinearSRGBColorSpace;
+
+    const segX = 220, segY = 176;
+    const geo = new THREE.PlaneGeometry(MAP_W, MAP_H, segX, segY);
+    geo.rotateX(-Math.PI / 2);
+    const mat = new THREE.MeshStandardMaterial({
+      map: colorMap,
+      normalMap,
+      normalScale: new THREE.Vector2(0.65, 0.65),
+      displacementMap: heightMap,
+      displacementScale: 2.35,
+      roughness: 0.86,
+      metalness: 0.02,
+    });
+    const land = new THREE.Mesh(geo, mat);
+    land.receiveShadow = true;
+    land.castShadow = true;
+    scene.add(land);
+
+    const pad = new THREE.Mesh(
+      new THREE.PlaneGeometry(MAP_W + 8, MAP_H + 8),
+      new THREE.MeshStandardMaterial({ color: 0xefe0c6, roughness: 1 })
+    );
+    pad.rotation.x = -Math.PI / 2;
+    pad.position.y = -0.35;
+    pad.receiveShadow = true;
+    scene.add(pad);
+
+    function hash(i) {
+      const x = Math.sin(i * 127.1 + 311.7) * 43758.5453;
+      return x - Math.floor(x);
+    }
+
+    const houses = new THREE.Group();
+    const forests = new THREE.Group();
+    const clouds = new THREE.Group();
+    scene.add(houses, forests, clouds);
+
+    function house(scale, color) {
+      const g = new THREE.Group();
+      const body = new THREE.Mesh(
+        new THREE.BoxGeometry(0.85 * scale, 0.5 * scale, 0.65 * scale),
+        new THREE.MeshStandardMaterial({ color, roughness: 0.72 })
+      );
+      body.position.y = 0.25 * scale;
+      body.castShadow = body.receiveShadow = true;
+      const roof = new THREE.Mesh(
+        new THREE.ConeGeometry(0.62 * scale, 0.42 * scale, 4),
+        new THREE.MeshStandardMaterial({ color: 0x5a341c, roughness: 0.8 })
+      );
+      roof.position.y = 0.62 * scale;
+      roof.rotation.y = Math.PI / 4;
+      roof.castShadow = true;
+      g.add(body, roof);
+      return g;
+    }
+
+    const capitals = territories.filter((t) => !t.vassal || ["Karolas", "Eliasz", "Ustasz", "Ela Gavin", "Nahida", "Moggis", "Preusso"].includes(t.name));
+    capitals.forEach((t, i) => {
+      const p = world(t);
+      const main = house(1.15 + hash(i) * 0.35, t.vassal ? 0x8a5a32 : 0x7a3e24);
+      main.position.set(p.x, 0.55, p.z);
+      houses.add(main);
+      const n = t.vassal ? 3 : 6;
+      for (let k = 0; k < n; k++) {
+        const s = house(0.45 + hash(i * 20 + k) * 0.35, 0x6e4a2c);
+        const ang = hash(k + 3) * Math.PI * 2;
+        const rad = 1.1 + hash(k + 9) * 2.2;
+        s.position.set(p.x + Math.cos(ang) * rad, 0.35, p.z + Math.sin(ang) * rad);
+        s.rotation.y = ang;
+        houses.add(s);
+      }
+      if (!t.vassal) {
+        const pole = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.04, 0.04, 1.5, 6),
+          new THREE.MeshStandardMaterial({ color: 0x3a2a1c })
+        );
+        pole.position.set(p.x + 1.3, 1.3, p.z);
+        pole.castShadow = true;
+        const cloth = new THREE.Mesh(
+          new THREE.PlaneGeometry(0.7, 0.42),
+          new THREE.MeshStandardMaterial({ color: new THREE.Color().setHSL(hash(i + 4), 0.55, 0.42), side: THREE.DoubleSide, roughness: 0.6 })
+        );
+        cloth.position.set(p.x + 1.68, 1.85, p.z);
+        cloth.userData.flag = true;
+        houses.add(pole, cloth);
+      }
+    });
+
+    const TREE_N = 1400;
+    const trunkG = new THREE.CylinderGeometry(0.06, 0.09, 0.45, 5);
+    const leafG = new THREE.ConeGeometry(0.38, 0.95, 6);
+    const trunkM = new THREE.MeshStandardMaterial({ color: 0x4a3424, roughness: 0.9 });
+    const leafM = new THREE.MeshStandardMaterial({ color: 0x2f6a30, roughness: 0.82 });
+    const trunks = new THREE.InstancedMesh(trunkG, trunkM, TREE_N);
+    const leaves = new THREE.InstancedMesh(leafG, leafM, TREE_N);
+    trunks.castShadow = leaves.castShadow = true;
+    const dummy = new THREE.Object3D();
+    const placed = [];
+    for (let i = 0; i < TREE_N; i++) {
+      let x, z, guard = 0;
+      do {
+        x = (hash(i * 3.1) - 0.5) * MAP_W * 0.92;
+        z = (hash(i * 7.7 + 2) - 0.5) * MAP_H * 0.92;
+        guard++;
+      } while (guard < 6 && territories.some((t) => {
+        const p = world(t);
+        return (p.x - x) ** 2 + (p.z - z) ** 2 < (t.vassal ? 2.2 : 4.5);
+      }));
+      const s = 0.65 + hash(i + 19) * 1.15;
+      dummy.position.set(x, 0.22 * s, z);
+      dummy.scale.set(s, s, s);
+      dummy.rotation.set(0, hash(i) * 6, 0);
+      dummy.updateMatrix();
+      trunks.setMatrixAt(i, dummy.matrix);
+      dummy.position.y = 0.7 * s;
+      dummy.updateMatrix();
+      leaves.setMatrixAt(i, dummy.matrix);
+      placed.push(x, z);
+    }
+    forests.add(trunks, leaves);
+
+    const cloudMat = new THREE.MeshStandardMaterial({ color: 0xfffaf2, transparent: true, opacity: 0.72, roughness: 1, depthWrite: false });
+    for (let i = 0; i < 18; i++) {
+      const c = new THREE.Mesh(new THREE.SphereGeometry(1.6 + hash(i) * 2.2, 8, 6), cloudMat);
+      c.scale.y = 0.38;
+      c.position.set((hash(i + 4) - 0.5) * MAP_W, 9 + hash(i + 1) * 4, (hash(i + 8) - 0.5) * MAP_H);
+      c.userData.speed = 0.15 + hash(i + 2) * 0.25;
+      clouds.add(c);
+    }
+
+    const labelRoot = document.getElementById("labels");
+    const tags = territories.map((t) => {
+      const el = document.createElement("div");
+      el.className = "tag";
+      el.textContent = t.name;
+      if (t.vassal) {
+        const s = document.createElement("small");
+        s.textContent = "wasal";
+        el.appendChild(s);
+      }
+      labelRoot.appendChild(el);
+      return el;
+    });
+
+    const controls = new OrbitControls(camera, renderer.domElement);
+    controls.enableDamping = true;
+    controls.dampingFactor = 0.08;
+    controls.screenSpacePanning = true;
+    controls.minDistance = 16;
+    controls.maxDistance = 110;
+    controls.maxPolarAngle = Math.PI / 2.15;
+    controls.minPolarAngle = 0.04;
+    controls.enableRotate = false;
+    controls.mouseButtons = { LEFT: THREE.MOUSE.PAN, MIDDLE: THREE.MOUSE.DOLLY, RIGHT: THREE.MOUSE.PAN };
+    controls.target.set(0, 0, 0);
+
+    let tilting = false;
+    let tiltPointer = false;
+    let lastY = 0;
+    let polar = 0.18;
+    let polarTarget = 0.16;
+
+    renderer.domElement.addEventListener("pointerdown", (e) => {
+      if (e.button === 2 || tiltPointer) {
+        tilting = true;
+        lastY = e.clientY;
+        controls.enabled = false;
+      }
+    });
+    window.addEventListener("pointerup", () => {
+      if (tilting) {
+        tilting = false;
+        controls.enabled = true;
+        polarTarget = 0.16;
+      }
+    });
+    window.addEventListener("pointermove", (e) => {
+      if (!tilting) return;
+      polarTarget = Math.max(0.08, Math.min(1.05, polarTarget + (e.clientY - lastY) * 0.004));
+      lastY = e.clientY;
+    });
+    renderer.domElement.addEventListener("contextmenu", (e) => e.preventDefault());
+
+    document.getElementById("tilt").onclick = function () {
+      tiltPointer = !tiltPointer;
+      this.classList.toggle("on", tiltPointer);
+      this.textContent = tiltPointer ? "Pochylenie: włączone" : "Tryb pochylenia (telefon)";
+    };
+    document.getElementById("bH").onclick = function () { houses.visible = !houses.visible; this.classList.toggle("on"); };
+    document.getElementById("bF").onclick = function () { forests.visible = !forests.visible; this.classList.toggle("on"); };
+    document.getElementById("bC").onclick = function () { clouds.visible = !clouds.visible; this.classList.toggle("on"); };
+    document.getElementById("fold").onclick = () => document.getElementById("panel").classList.toggle("shut");
+
+    const list = document.getElementById("list");
+    function paintList(q) {
+      list.innerHTML = "";
+      const query = q.trim().toLowerCase();
+      territories.filter((t) => t.name.toLowerCase().includes(query) || (query && t.vassal && "wasal".includes(query)))
+        .slice()
+        .sort((a, b) => a.name.localeCompare(b.name, "pl"))
+        .forEach((t) => {
+          const b = document.createElement("button");
+          b.type = "button";
+          b.innerHTML = `<span>${t.name}</span><em>${t.vassal ? "wasal" : "wolne"}</em>`;
+          b.onclick = () => fly(t);
+          list.appendChild(b);
+        });
+    }
+    paintList("");
+    document.getElementById("q").oninput = (e) => paintList(e.target.value);
+
+    function fly(t) {
+      tags.forEach((el) => el.classList.remove("on"));
+      tags[territories.indexOf(t)].classList.add("on");
+      const p = world(t);
+      const fromP = camera.position.clone();
+      const fromT = controls.target.clone();
+      const toT = new THREE.Vector3(p.x, 0, p.z);
+      const toP = new THREE.Vector3(p.x, 24, p.z + 0.2);
+      const t0 = performance.now();
+      function step(now) {
+        const k = Math.min(1, (now - t0) / 1100);
+        const e = 1 - (1 - k) ** 3;
+        camera.position.lerpVectors(fromP, toP, e);
+        controls.target.lerpVectors(fromT, toT, e);
+        if (k < 1) requestAnimationFrame(step);
+        else polarTarget = 0.28;
+      }
+      requestAnimationFrame(step);
+    }
+
+    const v = new THREE.Vector3();
+    function projectLabels() {
+      const w = innerWidth, h = innerHeight;
+      territories.forEach((t, i) => {
+        const p = world(t);
+        v.set(p.x, 1.6, p.z).project(camera);
+        const el = tags[i];
+        if (v.z > 1) { el.style.display = "none"; return; }
+        el.style.display = "";
+        el.style.left = ((v.x * 0.5 + 0.5) * w) + "px";
+        el.style.top = ((-v.y * 0.5 + 0.5) * h) + "px";
+      });
+    }
+
+    let ready = false;
+    function mark() {
+      if (ready) return;
+      ready = true;
+      document.getElementById("load").classList.add("off");
+      intro();
+    }
+    const imgCheck = () => { if (colorMap.image && colorMap.image.width && heightMap.image && heightMap.image.width) mark(); else setTimeout(imgCheck, 80); };
+    imgCheck();
+
+    function intro() {
+      camera.position.set(0, 96, 36);
+      polarTarget = 0.48;
+      const t0 = performance.now();
+      function step(now) {
+        const k = Math.min(1, (now - t0) / 1600);
+        const e = 1 - (1 - k) ** 2;
+        camera.position.set(0, 96 - 48 * e, 36 * (1 - e) + 0.3);
+        polarTarget = 0.48 - 0.32 * e;
+        if (k < 1) requestAnimationFrame(step);
+      }
+      requestAnimationFrame(step);
+    }
+
+    addEventListener("resize", () => {
+      camera.aspect = innerWidth / innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(innerWidth, innerHeight);
+    });
+
+    const spherical = new THREE.Spherical();
+    const offset = new THREE.Vector3();
+    function frame() {
+      requestAnimationFrame(frame);
+      polar += (polarTarget - polar) * 0.08;
+      offset.copy(camera.position).sub(controls.target);
+      spherical.setFromVector3(offset);
+      spherical.phi = polar;
+      camera.position.copy(controls.target).add(offset.setFromSpherical(spherical));
+      clouds.children.forEach((c) => {
+        c.position.x += c.userData.speed * 0.02;
+        if (c.position.x > MAP_W / 2) c.position.x = -MAP_W / 2;
+      });
+      houses.traverse((o) => {
+        if (o.userData.flag) o.rotation.y = Math.sin(performance.now() * 0.002) * 0.35;
+      });
+      controls.update();
+      renderer.render(scene, camera);
+      projectLabels();
+    }
+    frame();
+  </script>
+</body>
+</html>
